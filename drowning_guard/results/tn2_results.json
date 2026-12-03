@@ -1,0 +1,68 @@
+{
+ "rgb": {
+  "tau": 0.906,
+  "AUC": 0.983,
+  "AP": 0.98,
+  "recall": 0.859,
+  "precision": 0.978,
+  "F1": 0.915,
+  "FPR": 0.011,
+  "macroF1_3lop": 0.918,
+  "tp": 407,
+  "fp": 9,
+  "fn": 67,
+  "tn": 775
+ },
+ "pose": {
+  "tau": 0.575,
+  "AUC": 0.971,
+  "AP": 0.961,
+  "recall": 0.869,
+  "precision": 0.924,
+  "F1": 0.896,
+  "FPR": 0.043,
+  "macroF1_3lop": 0.906,
+  "tp": 412,
+  "fp": 34,
+  "fn": 62,
+  "tn": 750
+ },
+ "fusion": {
+  "tau": 0.616,
+  "AUC": 0.984,
+  "AP": 0.981,
+  "recall": 0.863,
+  "precision": 0.983,
+  "F1": 0.919,
+  "FPR": 0.009,
+  "macroF1_3lop": 0.938,
+  "tp": 409,
+  "fp": 7,
+  "fn": 65,
+  "tn": 777
+ },
+ "mcnemar_fusion_vs_rgb": {
+  "fusion_dung_rieng": 26,
+  "don_luong_dung_rieng": 22,
+  "p": 0.6654658120766188
+ },
+ "mcnemar_fusion_vs_pose": {
+  "fusion_dung_rieng": 36,
+  "don_luong_dung_rieng": 12,
+  "p": 0.0007172696733945829
+ },
+ "cv5_auc": {
+  "rgb": [
+   0.988,
+   0.003
+  ],
+  "pose": [
+   0.982,
+   0.004
+  ],
+  "fusion": [
+   0.99,
+   0.003
+  ]
+ }
+}

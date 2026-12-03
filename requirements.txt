@@ -1,16 +1,15 @@
-# Dashboard frontend
-streamlit>=1.49,<2
-
-# AI Backend & Server
-fastapi>=0.104.0
-uvicorn[standard]>=0.24.0
-python-multipart>=0.0.6
-websockets>=12.0
-
-# Deep Learning & Computer Vision
-opencv-python>=4.8.0
-ultralytics>=8.0.0
-torch>=2.0.0
+# Core Runtime & Web App
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9
 numpy>=1.24.0
-pillow>=10.0.0
-scikit-learn>=1.3.0
+scipy>=1.11.0
+opencv-python>=4.9.0
+Pillow>=10.0.0
+torch>=2.1.0
+torchvision>=0.16.0
+
+# Detection & Pose (Phase 1 & 3)
+rfdetr>=1.1.0          # RF-DETR Large (Apache 2.0)
+ultralytics>=8.2.0     # Fallback detector & Pose extractor
+supervision>=0.22.0

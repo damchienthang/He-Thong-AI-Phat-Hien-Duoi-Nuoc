@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Giám sát an toàn hồ bơi — Nhóm 7</title>
+  <meta name="description" content="Hệ thống phát hiện, theo dõi quỹ đạo và cảnh báo đuối nước RF-DETR + BoT-SORT + Safety Net" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <h1 class="topbar-title">Giám sát an toàn hồ bơi</h1>
+      <span class="topbar-sub" id="roiModeBadge">Vùng nước: Tự động</span>
+    </div>
+    <div class="topbar-meta">
+      <div class="status-indicator" id="systemStatus">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Đang kết nối máy chủ...</span>
+      </div>
+      <span class="mode-tag" id="modeLabel">RF-DETR Large + BoT-SORT + Safety Net</span>
+      <time class="clock" id="headerTime">--:--:--</time>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="viewport-pane">
+      <div class="pane-bar">
+        <div class="toolbar">
+          <button type="button" class="btn" id="btnUpload">Tải ảnh</button>
+          <button type="button" class="btn" id="btnUploadVideo">Tải video</button>
+          <button type="button" class="btn" id="btnCamera">Mở camera</button>
+          <input type="file" id="fileInput" accept="image/*" hidden />
+          <input type="file" id="videoFileInput" accept="video/mp4,video/webm,video/ogg,video/quicktime,video/avi" hidden />
+        </div>
+
+        <div class="toolbar">
+          <button type="button" class="btn" id="btnDrawROI">Khoanh vùng hồ (ROI)</button>
+          <button type="button" class="btn btn-compact" id="btnSaveROI" style="display:none">Lưu vùng hồ</button>
+          <button type="button" class="btn btn-compact" id="btnCancelROI" style="display:none">Hủy</button>
+          <button type="button" class="btn btn-compact" id="btnResetROI" title="Quay về tự động nhận diện mặt nước">Đặt lại ROI tự động</button>
+        </div>
+      </div>
+
+      <div class="viewport-stage" id="videoContainer">
+        <canvas id="videoCanvas" width="960" height="540"></canvas>
+        <video id="uploadedVideo" playsinline muted hidden></video>
+
+        <div class="roi-banner" id="roiBanner" style="display:none">
+          Chế độ khoanh vùng hồ: Nhấp chuột chọn tối thiểu 3 đỉnh bao quanh mặt nước trên khung hình, sau đó bấm Lưu vùng hồ.
+        </div>
+
+        <div class="player-controls" id="videoPlayerBar" style="display:none">
+          <button type="button" class="btn btn-compact" id="vbarPlayPause">Tạm dừng</button>
+          <span class="player-time" id="vbarTime">00:00 / 00:00</span>
+          <input type="range" class="player-scrub" id="vbarProgress" min="0" max="100" value="0" aria-label="Tiến trình video" />
+          <button type="button" class="btn btn-compact" id="vbarStop">Đóng video</button>
+        </div>
+
+        <div class="viewport-empty" id="videoOverlay">
+          <div class="empty-prompt">
+            <p class="empty-lead">Sẵn sàng giám sát vùng nước</p>
+            <p class="empty-hint">Tải ảnh, tải video hoặc mở camera để chạy luồng RF-DETR Large, theo dõi quỹ đạo BoT-SORT và Lưới an toàn chống mất dấu giữa hồ.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="viewport-telemetry">
+        <div class="telemetry-group">
+          <span class="telemetry-item">Tốc độ: <strong id="fpsDisplay">--</strong> fps</span>
+          <span class="telemetry-item">Khung đã quét: <strong id="frameCount">0</strong></span>
+          <span class="telemetry-item">Người dưới nước: <strong id="personCount">0</strong></span>
+        </div>
+        <div class="telemetry-summary" id="footerStats">Lượt cảnh báo: 0</div>
+      </div>
+    </section>
+
+    <aside class="inspector-pane">
+      <section class="inspector-section">
+        <div class="section-head">
+          <h2 class="section-title">Kết quả đánh giá khung hình</h2>
+        </div>
+        <div class="verdict-card" id="verdictCard">
+          <div class="verdict-headline" id="verdictHeadline">Chưa có dữ liệu đầu vào</div>
+          <div class="verdict-detail" id="verdictDetail">Tải ảnh, tải video hoặc mở camera để nhận kết luận phân tích.</div>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <div class="section-head">
+          <h2 class="section-title">Phân vùng không gian (Pool ROI)</h2>
+        </div>
+        <div class="metrics-strip">
+          <div class="metric-cell">
+            <span class="metric-label">Lòng hồ</span>
+            <span class="metric-number" id="innerCount">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Mép hồ</span>
+            <span class="metric-number" id="edgeCount">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Trên bờ (lọc)</span>
+            <span class="metric-number metric-muted" id="deckCount">0</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Mất dấu</span>
+            <span class="metric-number" id="vanishedCount">0</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="inspector-section">
+        <div class="section-head">
+          <h2 class="section-title">Cấu hình Pipeline & Lưới an toàn</h2>
+        </div>
+        <div class="settings-list">
+          <label class="toggle-row">
+            <span>Cắt ô vùng xa (RF-DETR Tiling)</span>
+            <input type="checkbox" id="chkTiling" />
+          </label>
+          <label class="toggle-row">
+            <span>Hiển thị đường biên mặt nước (ROI)</span>
+            <input type="checkbox" id="chkShowROI" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Hiển thị điểm khớp phụ trợ (Debug)</span>
+            <input type="checkbox" id="chkShowPose" />
+          </label>
+          <div class="param-grid">
+            <label class="param-field">
+              <span>Báo mất dấu giữa hồ (giây)</span>
+              <input type="number" id="inpDisappearSec" min="2" max="30" step="0.5" value="7.5" />
+            </label>
+            <label class="param-field">
+              <span>Báo chìm đầu liên tục (giây)</span>
+              <input type="number" id="inpSubmergeSec" min="3" max="30" step="0.5" value="9.0" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="inspector-section section-grow">
+        <div class="section-head">
+          <h2 class="section-title">Theo dõi đối tượng (BoT-SORT & 2 luồng)</h2>
+          <span class="count-pill" id="detectionBadge">0</span>
+        </div>
+        <div class="record-list" id="detectionList">
+          <div class="empty-note">Chưa có đối tượng trong khung hình</div>
+        </div>
+      </section>
+
+      <section class="inspector-section section-grow">
+        <div class="section-head">
+          <h2 class="section-title">Nhật ký sự cố</h2>
+          <button type="button" class="text-action" id="btnClearAlerts">Xóa nhật ký</button>
+        </div>
+        <div class="record-list" id="alertList">
+          <div class="empty-note">Chưa ghi nhận sự cố nào</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <div class="alert-modal" id="alertModal" style="display:none" role="alertdialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-dialog">
+      <p class="modal-tag">Cảnh báo khẩn cấp</p>
+      <h2 class="modal-title" id="modalTitle">Phát hiện nguy cơ đuối nước</h2>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-alert" id="modalClose">Xác nhận đã tiếp nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
