@@ -77,7 +77,10 @@ if os.path.exists(FRONTEND_DIR):
 # ─── Khởi tạo Pipeline Thế Hệ Mới ────────────────────────────────────────────
 monitor_pipeline = DrowningMonitorPipeline(roi_json=ROI_JSON_PATH)
 DETECTOR_NAME = "RF-DETR Large" if monitor_pipeline.detector.backend == "rfdetr" else "YOLO Fallback"
-ACTIVE_MODE_LABEL = f"{DETECTOR_NAME} + BoT-SORT + Safety Net"
+if monitor_pipeline.behavior.ml_enabled:
+    ACTIVE_MODE_LABEL = f"{DETECTOR_NAME} + BoT-SORT + Two-Stream ML (DINOv2+Pose) + Safety Net"
+else:
+    ACTIVE_MODE_LABEL = f"{DETECTOR_NAME} + BoT-SORT + Heuristic + Safety Net"
 
 
 class RuntimeSettings:
@@ -240,6 +243,9 @@ def execute_pipeline(frame: np.ndarray, timestamp: float, single_image_mode: boo
             "status": s["status"],
             "action_label": s.get("action_label", s["status"]),
             "rgb_gated_on": bool(s["rgb_gated_on"]),
+            "ml_active": bool(s.get("ml_active", False)),
+            "p_rgb": s.get("p_rgb"),
+            "p_pose": s.get("p_pose"),
             "trajectory": s["trajectory"],
             "risk_factors": s["reasons"],
             "keypoints": s["keypoints"],
@@ -312,6 +318,7 @@ async def get_status():
         "status": "online",
         "mode": ACTIVE_MODE_LABEL,
         "detector": DETECTOR_NAME,
+        "behavior_ml_enabled": bool(monitor_pipeline.behavior.ml_enabled),
         "roi_mode": "Đa giác cố định" if monitor_pipeline.roi.polygon else "Tự động tách mặt nước",
         "tiling_enabled": monitor_pipeline.detector.enable_tiling,
         "frame_count": runtime.frame_count,

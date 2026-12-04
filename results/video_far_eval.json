@@ -1,0 +1,144 @@
+{
+  "summary": {
+    "ml_enabled": true,
+    "proc_fps_holdout": 0.5,
+    "max_sec_holdout": 90.0,
+    "holdout_hours": 0.0933,
+    "holdout_alarms_total": 8,
+    "holdout_alarms_behavior": 5,
+    "holdout_alarms_lost": 3,
+    "FAR_per_hour": 85.71,
+    "FAR_CI95": [
+      37.01,
+      168.89
+    ],
+    "overall_rgb_gated_rate": 0.6022,
+    "mean_ms_per_frame": 5457.2
+  },
+  "psa_result": {
+    "video": "Drowning PSA.mp4",
+    "frames_processed": 33,
+    "eval_sec": 33.0,
+    "swimmer_evals": 35,
+    "rgb_gated_rate": 0.6857,
+    "avg_ms_per_frame": 7434.2,
+    "alarms_total": 2,
+    "alarms_behavior": 2,
+    "alarms_lost_critical": 0,
+    "alarms": [
+      {
+        "t": 7.0,
+        "id": 2,
+        "type": "behavior",
+        "risk": 0.589
+      },
+      {
+        "t": 18.0,
+        "id": 3,
+        "type": "behavior",
+        "risk": 0.554
+      }
+    ]
+  },
+  "holdout_videos": [
+    {
+      "video": "Bác Sĩ U70 Bơi 2000m Mỗi Ngày Giảm Cân 5kg Trong 2 Tháng.mp4",
+      "frames_processed": 45,
+      "eval_sec": 90.0,
+      "swimmer_evals": 71,
+      "rgb_gated_rate": 0.6761,
+      "avg_ms_per_frame": 6135.2,
+      "alarms_total": 4,
+      "alarms_behavior": 4,
+      "alarms_lost_critical": 0,
+      "alarms": [
+        {
+          "t": 48.0,
+          "id": 3,
+          "type": "behavior",
+          "risk": 0.633
+        },
+        {
+          "t": 64.0,
+          "id": 2,
+          "type": "behavior",
+          "risk": 0.621
+        },
+        {
+          "t": 66.0,
+          "id": 3,
+          "type": "behavior",
+          "risk": 0.633
+        },
+        {
+          "t": 70.0,
+          "id": 4,
+          "type": "behavior",
+          "risk": 0.656
+        }
+      ]
+    },
+    {
+      "video": "Bơi Chó Phần 2.mp4",
+      "frames_processed": 45,
+      "eval_sec": 90.0,
+      "swimmer_evals": 42,
+      "rgb_gated_rate": 0.6429,
+      "avg_ms_per_frame": 5521.7,
+      "alarms_total": 0,
+      "alarms_behavior": 0,
+      "alarms_lost_critical": 0,
+      "alarms": []
+    },
+    {
+      "video": "HƯỚNG DẪN BƠI TOTAL IMMERION.mp4",
+      "frames_processed": 33,
+      "eval_sec": 66.0,
+      "swimmer_evals": 29,
+      "rgb_gated_rate": 0.5517,
+      "avg_ms_per_frame": 4979.7,
+      "alarms_total": 2,
+      "alarms_behavior": 1,
+      "alarms_lost_critical": 1,
+      "alarms": [
+        {
+          "t": 40.0,
+          "id": 3,
+          "type": "behavior",
+          "risk": 0.73
+        },
+        {
+          "t": 60.0,
+          "id": 1,
+          "type": "lost_critical",
+          "risk": 0.95
+        }
+      ]
+    },
+    {
+      "video": "Swim Like A Fish - Addie & Evan.mp4",
+      "frames_processed": 45,
+      "eval_sec": 90.0,
+      "swimmer_evals": 39,
+      "rgb_gated_rate": 0.4615,
+      "avg_ms_per_frame": 5192.4,
+      "alarms_total": 2,
+      "alarms_behavior": 0,
+      "alarms_lost_critical": 2,
+      "alarms": [
+        {
+          "t": 26.0,
+          "id": 1,
+          "type": "lost_critical",
+          "risk": 0.95
+        },
+        {
+          "t": 74.0,
+          "id": 4,
+          "type": "lost_critical",
+          "risk": 0.95
+        }
+      ]
+    }
+  ]
+}

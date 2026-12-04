@@ -14,6 +14,8 @@ import numpy as np
 import cv2
 from scipy.optimize import linear_sum_assignment
 
+from src.behavior.features import crop_person_rgb
+
 
 def _bbox_iou(a: np.ndarray, b: np.ndarray) -> float:
     x1, y1 = max(a[0], b[0]), max(a[1], b[1])
@@ -69,7 +71,10 @@ class TrackedSwimmer:
     # Lịch sử phục vụ Quỹ đạo, PoseC3D và Gated RGB
     history: deque = field(default_factory=lambda: deque(maxlen=90))        # (ts, cx, cy, w, h, zone)
     pose_buffer: deque = field(default_factory=lambda: deque(maxlen=30))    # (17, 3) [x, y, conf]
-    rgb_buffer: deque = field(default_factory=lambda: deque(maxlen=16))     # RGB crops (112, 112, 3)
+    rgb_buffer: deque = field(default_factory=lambda: deque(maxlen=16))     # RGB crops (224, 224, 3)
+    ml_prob_history: deque = field(default_factory=lambda: deque(maxlen=30))  # (ts, p_ml)
+    last_rgb_prob: float | None = None
+    last_rgb_eval_hit: int = -999
 
     @property
     def center(self) -> tuple[float, float]:
@@ -183,16 +188,8 @@ class PoolBoTSORTTracker:
             kp3 = np.concatenate([det["keypoints"], det["kp_conf"][:, None]], axis=1).astype(np.float32)
             trk.pose_buffer.append(kp3)
 
-        # Lưu crop RGB kích thước chuẩn 112x112 cho Gated Video Stream
-        h, w = frame_bgr.shape[:2]
-        pad = int(0.15 * max(bw, bh))
-        x1 = max(0, int(trk.bbox[0]) - pad)
-        y1 = max(0, int(trk.bbox[1]) - pad)
-        x2 = min(w, int(trk.bbox[2]) + pad)
-        y2 = min(h, int(trk.bbox[3]) + pad)
-        if x2 > x1 and y2 > y1:
-            crop = cv2.resize(frame_bgr[y1:y2, x1:x2], (112, 112))
-            trk.rgb_buffer.append(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+        # Lưu crop RGB kích thước chuẩn 224x224 khớp DINOv2-small cho Gated Video/Image Stream
+        trk.rgb_buffer.append(crop_person_rgb(frame_bgr, trk.bbox, pad=0.15, size=224))
 
         self._update_head_submersion(trk, det.get("keypoints"), det.get("kp_conf"), ts)
 

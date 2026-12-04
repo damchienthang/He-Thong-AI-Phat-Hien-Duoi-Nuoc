@@ -10,15 +10,30 @@ from __future__ import annotations
 from pathlib import Path
 import math
 import cv2
+import joblib
 import numpy as np
 import torch
 import torch.nn as nn
+from src.behavior.features import (
+    DINOv2CropEncoder,
+    estimate_foam_turbulence,
+    extract_pose_feature_vector,
+)
 from src.tracker.pool_tracker import TrackedSwimmer
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BEHAVIOR_CLF_WEIGHTS = PROJECT_ROOT / "weights" / "behavior_classifier.joblib"
 POSEC3D_WEIGHTS = PROJECT_ROOT / "weights" / "posec3d_pool_best.pth"
 RGB_VIDEO_WEIGHTS = PROJECT_ROOT / "weights" / "rgb_video_pool_best.pth"
+
+
+def _calibrate_to_ui_risk(p_ml: float, tau: float) -> float:
+    """Ánh xạ đơn điệu xác suất ML sang thang điểm UI [0..1] sao cho 0.35=Cảnh báo, 0.55=Nguy hiểm (tau)."""
+    t = float(np.clip(tau, 0.15, 0.90))
+    xp = [0.0, 0.55 * t, t, 1.0]
+    fp = [0.02, 0.35, 0.55, 0.96]
+    return float(np.interp(float(np.clip(p_ml, 0.0, 1.0)), xp, fp))
 
 
 def build_pose_heatmap_volume(
@@ -77,14 +92,40 @@ class PoseC3DNet(nn.Module):
 
 
 class TwoStreamBehaviorAnalyzer:
-    def __init__(self, gate_threshold: float = 0.28, device: str | None = None):
+    def __init__(self, gate_threshold: float = 0.25, device: str | None = None, preload_rgb: bool = True):
         self.gate_threshold = gate_threshold
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        self.clf_bundle: dict | None = None
+        self.dinov2_encoder: DINOv2CropEncoder | None = None
+        self.ml_enabled: bool = False
         self.pose_net: PoseC3DNet | None = None
         self.rgb_net: nn.Module | None = None
+        self._preload_rgb = preload_rgb
         self._load_trained_streams()
 
     def _load_trained_streams(self):
+        if BEHAVIOR_CLF_WEIGHTS.exists():
+            try:
+                self.clf_bundle = joblib.load(BEHAVIOR_CLF_WEIGHTS)
+                self.ml_enabled = True
+                print(
+                    f"[Behavior] Đã nạp Two-Stream ML Classifier: {BEHAVIOR_CLF_WEIGHTS.name} "
+                    f"(tau={self.clf_bundle.get('tau', 0.55):.3f}, w_rgb={self.clf_bundle.get('w_rgb', 0.6):.2f})"
+                )
+                if self._preload_rgb:
+                    try:
+                        self.dinov2_encoder = DINOv2CropEncoder(
+                            model_name=self.clf_bundle.get("backbone", "facebook/dinov2-small"),
+                            device=str(self.device),
+                        )
+                        print("[Behavior] Đã nạp backbone DINOv2-small cho nhánh Gated RGB.")
+                    except Exception as e:
+                        print(f"[Behavior] Không thể nạp DINOv2-small, dùng Pose ML + quy tắc: {e}")
+            except Exception as e:
+                print(f"[Behavior] Không thể nạp {BEHAVIOR_CLF_WEIGHTS.name}: {e}")
+                self.clf_bundle = None
+                self.ml_enabled = False
+
         if POSEC3D_WEIGHTS.exists():
             self.pose_net = PoseC3DNet().to(self.device)
             ckpt = torch.load(POSEC3D_WEIGHTS, map_location=self.device, weights_only=False)
@@ -107,11 +148,7 @@ class TwoStreamBehaviorAnalyzer:
     @staticmethod
     def _estimate_foam_turbulence(rgb_crop: np.ndarray) -> float:
         """Đo tỷ lệ bọt trắng sủi mạnh quanh nửa trên cơ thể (dấu hiệu đập nước vùng vẫy từ kênh RGB)."""
-        upper = rgb_crop[: int(rgb_crop.shape[0] * 0.65), :]
-        hsv = cv2.cvtColor(upper, cv2.COLOR_RGB2HSV)
-        # Bọt sóng trắng xóa có độ bão hòa thấp (S < 42) và độ sáng rất cao (V > 210)
-        foam_mask = (hsv[:, :, 1] < 42) & (hsv[:, :, 2] > 210)
-        return float(np.mean(foam_mask))
+        return estimate_foam_turbulence(rgb_crop)
 
     def _evaluate_posture_and_motion(self, trk: TrackedSwimmer, traj: dict) -> tuple[float, str, list[str]]:
         """
@@ -225,6 +262,85 @@ class TwoStreamBehaviorAnalyzer:
         traj = trk.compute_trajectory_features()
         base_score, action_label, reasons = self._evaluate_posture_and_motion(trk, traj)
 
+        # Ưu tiên sử dụng bộ phân loại 2 luồng học máy thật (Pose GBDT + Gated DINOv2-small RGB)
+        if self.clf_bundle is not None:
+            kp = trk.pose_buffer[-1] if len(trk.pose_buffer) > 0 else None
+            rgb_crop = trk.rgb_buffer[-1] if len(trk.rgb_buffer) > 0 else None
+            x_pose = extract_pose_feature_vector(kp, trk.bbox, rgb_crop)
+            p_pose = float(self.clf_bundle["pose_model"].predict_proba(x_pose[None, :])[0, 1])
+
+            should_run_rgb = (
+                trk.last_rgb_prob is None
+                or p_pose >= self.gate_threshold
+                or base_score >= 0.35
+                or (trk.hits - trk.last_rgb_eval_hit) >= 5
+            )
+
+            rgb_triggered = False
+            if should_run_rgb and rgb_crop is not None and self.dinov2_encoder is not None:
+                emb = self.dinov2_encoder.encode([rgb_crop], batch_size=1)
+                p_rgb = float(self.clf_bundle["rgb_model"].predict_proba(emb)[0, 1])
+                trk.last_rgb_prob = p_rgb
+                trk.last_rgb_eval_hit = trk.hits
+                rgb_triggered = True
+            else:
+                p_rgb = float(trk.last_rgb_prob) if trk.last_rgb_prob is not None else p_pose
+
+            w_rgb = float(self.clf_bundle.get("w_rgb", 0.60))
+            w_pose = float(self.clf_bundle.get("w_pose", 1.0 - w_rgb))
+            tau = float(self.clf_bundle.get("tau", 0.55))
+
+            if self.dinov2_encoder is None and trk.last_rgb_prob is None:
+                p_ml = p_pose
+            else:
+                p_ml = float(np.clip(w_rgb * p_rgb + w_pose * p_pose, 0.0, 1.0))
+
+            # Làm mượt xác suất theo cửa sổ thời gian 4.0s khi xử lý luồng Video/Camera
+            if len(trk.history) >= 2:
+                now_ts = trk.last_seen_ts
+                trk.ml_prob_history.append((now_ts, p_ml))
+                rec = [v for (t, v) in trk.ml_prob_history if (now_ts - t) <= 4.0]
+                if len(rec) >= 3:
+                    p_smooth = float(np.mean(rec))
+                    hits_hi = sum(1 for v in rec if v >= 0.85 * tau)
+                    if p_smooth >= tau and hits_hi < 2:
+                        p_smooth = min(p_smooth, 0.92 * tau)
+                else:
+                    p_smooth = p_ml
+
+                # Bơi tịnh tiến rất rõ -> giảm nhẹ điểm để hạn chế báo động giả khi bơi sải/bơi ếch mạnh
+                if len(trk.history) >= 5 and traj["net_displacement_ratio"] >= 0.65:
+                    p_smooth *= 0.80
+            else:
+                p_smooth = p_ml
+
+            risk_score = round(float(np.clip(_calibrate_to_ui_risk(p_smooth, tau), 0.0, 1.0)), 3)
+            if risk_score >= 0.55:
+                action_label = "Nguy cơ đuối nước"
+            elif risk_score >= 0.35:
+                action_label = "Cần theo dõi sát"
+            else:
+                action_label = "Đang bơi / An toàn"
+
+            ml_line = (
+                f"AI 2 luồng DINOv2+Pose: {p_smooth * 100:.0f}% "
+                f"| RGB: {p_rgb * 100:.0f}% | Pose: {p_pose * 100:.0f}%"
+            )
+            combined_reasons = [ml_line] + [r for r in reasons[:2]]
+
+            return {
+                "risk_score": risk_score,
+                "action_label": action_label,
+                "rgb_gated_on": rgb_triggered,
+                "trajectory": traj,
+                "reasons": combined_reasons,
+                "ml_active": True,
+                "p_rgb": round(p_rgb, 3),
+                "p_pose": round(p_pose, 3),
+                "p_ml": round(p_smooth, 3),
+            }
+
+        # Fallback: PoseC3D / r3d_18 / Heuristic thuần khi chưa có weights/behavior_classifier.joblib
         # [Luồng 1] PoseC3D 3D-CNN (khi đã có chuỗi >= 6 frames & trọng số)
         pose_prob = base_score
         if self.pose_net is not None and len(trk.pose_buffer) >= 6:
@@ -266,4 +382,8 @@ class TwoStreamBehaviorAnalyzer:
             "rgb_gated_on": rgb_triggered,
             "trajectory": traj,
             "reasons": reasons,
+            "ml_active": False,
+            "p_rgb": None,
+            "p_pose": None,
+            "p_ml": None,
         }

@@ -1,0 +1,84 @@
+{
+  "data_summary": {
+    "train_total": 1287,
+    "train_drowning": 550,
+    "train_swimming_pool_v1": 550,
+    "train_hardneg_videos": 187,
+    "test_total": 462,
+    "test_drowning": 212,
+    "test_swimming": 250,
+    "train_test_group_overlap": 0
+  },
+  "weights": {
+    "w_rgb": 0.6,
+    "w_pose": 0.4,
+    "tune_info": {
+      "oof_f1": 0.7878211227402474,
+      "oof_ap": 0.8605454476408979,
+      "hardneg_fpr": 0.0481283422459893
+    }
+  },
+  "rgb": {
+    "tau": 0.54,
+    "AUC": 0.8301,
+    "AP": 0.8419,
+    "recall": 0.6509,
+    "precision": 0.8263,
+    "F1": 0.7282,
+    "FPR": 0.116,
+    "tp": 138,
+    "fp": 29,
+    "fn": 74,
+    "tn": 221
+  },
+  "pose": {
+    "tau": 0.255,
+    "AUC": 0.785,
+    "AP": 0.742,
+    "recall": 0.7925,
+    "precision": 0.6774,
+    "F1": 0.7304,
+    "FPR": 0.32,
+    "tp": 168,
+    "fp": 80,
+    "fn": 44,
+    "tn": 170
+  },
+  "fusion": {
+    "tau": 0.61,
+    "AUC": 0.8685,
+    "AP": 0.8612,
+    "recall": 0.6085,
+    "precision": 0.86,
+    "F1": 0.7127,
+    "FPR": 0.084,
+    "tp": 129,
+    "fp": 21,
+    "fn": 83,
+    "tn": 229
+  },
+  "mcnemar_fusion_vs_rgb": {
+    "fusion_only_correct": 12,
+    "single_only_correct": 13,
+    "p_value": 1.0
+  },
+  "mcnemar_fusion_vs_pose": {
+    "fusion_only_correct": 86,
+    "single_only_correct": 66,
+    "p_value": 0.12300910631534775
+  },
+  "cv5_auc": {
+    "rgb": {
+      "mean": 0.8523,
+      "std": 0.064
+    },
+    "pose": {
+      "mean": 0.7553,
+      "std": 0.0591
+    },
+    "fusion": {
+      "mean": 0.8664,
+      "std": 0.057
+    }
+  }
+}
